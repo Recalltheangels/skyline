@@ -1,0 +1,90 @@
+{
+  "manifest_version": 3,
+  "name": "Skyline",
+  "version": "1.8.0",
+  "description": "__MSG_descricao__",
+  "permissions": [
+    "declarativeNetRequest",
+    "storage",
+    "alarms",
+    "offscreen",
+    "webNavigation"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "declarative_net_request": {
+    "rule_resources": [
+      {
+        "id": "regras",
+        "enabled": true,
+        "path": "regras.json"
+      }
+    ]
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "detector.js"
+      ],
+      "run_at": "document_end",
+      "all_frames": true
+    },
+    {
+      "matches": [
+        "*://*.google.com/*",
+        "*://*.google.com.br/*",
+        "*://*.bing.com/*",
+        "*://*.duckduckgo.com/*",
+        "*://*.google.pt/*",
+        "*://*.google.es/*",
+        "*://*.google.co.uk/*",
+        "*://*.google.ca/*"
+      ],
+      "js": [
+        "busca.js"
+      ],
+      "run_at": "document_start"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "bloqueado.html"
+      ],
+      "matches": [
+        "<all_urls>"
+      ],
+      "use_dynamic_url": true
+    }
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/16.png",
+      "48": "icons/48.png"
+    }
+  },
+  "icons": {
+    "16": "icons/16.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "options_ui": {
+    "page": "opcoes.html",
+    "open_in_tab": true
+  },
+  "optional_permissions": [
+    "history"
+  ],
+  "default_locale": "pt_BR",
+  "author": "Recalltheangels",
+  "homepage_url": "https://github.com/Recalltheangels"
+}
