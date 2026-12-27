@@ -9,7 +9,7 @@ https://github.com/user-attachments/assets/bb7b4567-3bae-4f2d-a438-b45db7120454
 **Linha do horizonte:** extensão gratuita e de código aberto que bloqueia sites adultos no Chrome.
 
 **[⬇️ Baixar](https://github.com/Recalltheangels/skyline/releases/latest)** · **[🌐 Site](https://recalltheangels.github.io/skyline/)** · **[English](README.en.md)**
-
+https://github.com/user-attachments/assets/bb7b4567-3bae-4f2d-a438-b45db7120454
 </div>
 
 ## ✨ O que ela faz
