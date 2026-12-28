@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Skyline](docs/banner.png)
+![Skyline](docs/banner-pt.png)
 
 **Linha do horizonte:** extensão gratuita e de código aberto que bloqueia sites adultos no Chrome.
 
