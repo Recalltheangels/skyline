@@ -3,7 +3,7 @@ const JANELA = 600000, PAUSA = 900000, DESFAZER = 600000, MINUTOS = 60;
 const estaPausado = ate => ate > Date.now() && ate - Date.now() <= PAUSA;
 // telas e sites não mexem direto nos dados salvos
 chrome.storage.local.setAccessLevel?.({ accessLevel: "TRUSTED_CONTEXTS" });
-importScripts("cofre.js");
+importScripts("cofre.js", "avisos.js");
 // Só este arquivo grava. Na primeira vez cria a chave e cifra o que já existia.
 const pronto = (async () => {
   if (await pegarChave()) return;
@@ -23,32 +23,40 @@ async function ler() {
   if (dados) memoria = structuredClone(dados);
   if (dados) return { ...structuredClone(PADRAO), ...dados };
   // dados apagados ou adulterados: proteção ligada e lista recuperada das regras
-  const regra = (await chrome.declarativeNetRequest.getDynamicRules())[0];
+  const regra = (await chrome.declarativeNetRequest.getDynamicRules()).find(r => r.id === 1);
   const senha = await banco("readonly", st => st.get("senha")); // segunda cópia
-  return { ...structuredClone(PADRAO), sites: regra?.condition.requestDomains || [], senha: senha || null };
+  const aviso = await banco("readonly", st => st.get("aviso"));
+  return { ...structuredClone(PADRAO), sites: regra?.condition.requestDomains || [], senha: senha || null, aviso: aviso || null };
 }
 async function gravar(mudancas) {
   const novo = { ...await ler(), ...mudancas };
   await banco("readwrite", st => st.put(novo.senha, "senha"));
+  await banco("readwrite", st => st.put(novo.aviso, "aviso"));
   await chrome.storage.local.set({ cofre: await cifrar(await pegarChave(), novo) });
   memoria = null;
 }
 
 // Deixa as regras de bloqueio iguais ao estado salvo
 async function aplicar() {
-  const { sites, pausaAte, fantasma, pedido, idioma } = await ler();
+  const { sites, liberados, pausaAte, fantasma, pedido, idioma } = await ler();
   const ingles = (idioma || (chrome.i18n.getUILanguage().toLowerCase().startsWith("pt") ? "pt" : "en")) === "en";
   const pausado = estaPausado(pausaAte);
+  await selo();
   await chrome.action.setIcon({ path: fantasma ? "icons/f.png" : { 16: "icons/16.png", 48: "icons/48.png" } });
   await chrome.action.setTitle({ title: fantasma ? (ingles ? "Ad Cleaner" : "Limpa Anúncios") : "Skyline" });
   if (pedido && !pedido.liberadoEm && !(await chrome.alarms.get("tique"))) chrome.alarms.create("tique", { periodInMinutes: 1 });
   await chrome.declarativeNetRequest.updateEnabledRulesets(
     pausado ? { disableRulesetIds: ["regras"] } : { enableRulesetIds: ["regras"] });
   await chrome.declarativeNetRequest.updateDynamicRules({
-    removeRuleIds: [1],
-    addRules: pausado || !sites.length ? [] : [{ id: 1, priority: 3,
-      action: { type: "redirect", redirect: { extensionPath: "/bloqueado.html" } },
-      condition: { requestDomains: sites, resourceTypes: ["main_frame", "sub_frame"] } }]
+    removeRuleIds: [1, 2],
+    addRules: [
+      ...(pausado || !sites.length ? [] : [{ id: 1, priority: 3,
+        action: { type: "redirect", redirect: { extensionPath: "/bloqueado.html" } },
+        condition: { requestDomains: sites, resourceTypes: ["main_frame", "sub_frame"] } }]),
+      // bloqueios que a pessoa desfez por serem engano
+      ...(liberados.length ? [{ id: 2, priority: 5, action: { type: "allow" },
+        condition: { requestDomains: liberados, resourceTypes: ["main_frame", "sub_frame"] } }] : [])
+    ]
   });
   if (pausado) chrome.alarms.create("fim", { when: pausaAte });
 }
@@ -71,6 +79,13 @@ function dominio(texto) {
   } catch { return null; }
 }
 
+// o endereço é este site ou um pedaço dele (sub.site.com faz parte de site.com)
+const dentro = (host, lista) => lista.some(s => host === s || host.endsWith("." + s));
+// buscadores não entram: liberar um deles desligaria a busca segura
+const BUSCADOR = /(^|\.)(google\.[a-z.]+|bing\.com|duckduckgo\.com|yahoo\.com|yandex\.[a-z.]+|brave\.com|ecosia\.org|startpage\.com)$/;
+const OBVIO = /xvideos|xnxx|xhamster|redtube|brazzers/;
+
+const iguais = (a, b) => a.length === b.length && a.reduce((d, x, i) => d | (x ^ b[i]), 0) === 0;
 const vencido = p => !!p.liberadoEm && (Date.now() - p.liberadoEm > JANELA || Date.now() < p.liberadoEm);
 
 // Um "tique" por minuto real; adiantar o relógio conta só um minuto
@@ -97,8 +112,8 @@ async function exportar(e) {
   let codigo = "";
   while (codigo.length < 12) { const [n] = crypto.getRandomValues(new Uint8Array(1)); if (n < 250) codigo += n % 10; }
   const sal = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
-  const { sites, diario, notas, senha, menu, som } = e;
-  const claro = new TextEncoder().encode(JSON.stringify({ sites, diario, notas, senha, menu, som }));
+  const { sites, diario, notas, senha, menu, som, aviso } = e;
+  const claro = new TextEncoder().encode(JSON.stringify({ sites, diario, notas, senha, menu, som, aviso }));
   const cifra = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: AAD }, await chaveDoBackup(codigo, sal), claro);
   return { codigo, arquivo: JSON.stringify({ skyline: 1, sal: b64(sal), iv: b64(iv), dados: b64(new Uint8Array(cifra)) }) };
 }
@@ -128,7 +143,9 @@ async function importar(e, arquivo, codigo) {
   const s = d.senha;
   if (!e.senha && s && bytesValidos(s.sal, 16) && bytesValidos(s.hash, 32))
     mudancas.senha = { sal: s.sal, hash: s.hash, ...(s.tipo === "convite" ? { tipo: "convite" } : {}) };
+  if (!e.aviso && canalValido(d.aviso?.canal)) mudancas.aviso = { canal: d.aviso.canal };
   await gravar(mudancas);
+  if (mudancas.aviso) avisoDeRemocao(await ler());
   return { aviso: "Backup restaurado: " + sites.length + " sites na lista." };
 }
 
@@ -140,7 +157,13 @@ async function tratar(m) {
     // repetir um site já salvo NÃO reinicia os 10 minutos
     if (e.sites.includes(d)) return { erro: "Esse site já está na lista." };
     if (e.sites.length >= 2000) return { erro: "A lista está cheia." };
-    await gravar({ sites: [...e.sites, d].sort(), novos: { ...e.novos, [d]: Date.now() } });
+    await gravar({ sites: [...e.sites, d].sort(), novos: { ...e.novos, [d]: Date.now() },
+      liberados: e.liberados.filter(l => !dentro(d, [l]) && !dentro(l, [d])) });
+  } else if (m.tipo === "endereco") {
+    const d = dominio(m.site);
+    return d ? { dominio: d } : { erro: "Endereço inválido. Exemplo: site.com" };
+  } else if (m.tipo === "bloquearDeNovo") {
+    await gravar({ liberados: e.liberados.filter(s => s !== m.site) });
   } else if (m.tipo === "desfazer") {
     const idade = Date.now() - e.novos[m.site];
     if (!(idade >= 0 && idade < DESFAZER)) return { erro: "Os 10 minutos acabaram. Agora é preciso esperar 1 hora." };
@@ -151,17 +174,52 @@ async function tratar(m) {
     if (String(m.senha).length < 8) return { erro: "Use pelo menos 8 caracteres." };
     const sal = Array.from(crypto.getRandomValues(new Uint8Array(16)));
     await gravar({ senha: { sal, hash: await hash(m.senha, sal) } });
-  } else if (m.tipo === "usarConvite") {
-    if (e.senha) return { erro: "Você já tem uma senha." };
-    const c = String(m.convite).replace(/\s/g, "");
-    if (!/^SKY-[A-Za-z0-9+\/]{64}$/.test(c)) return { erro: "Esse código não parece completo. Copie ele inteiro, começando por SKY-." };
-    const { meusConvites } = e;
-    if (meusConvites.includes(c)) return { erro: "Esse código foi criado aqui. O protetor precisa criar no aparelho dele." };
-    const bytes = Array.from(atob(c.slice(4)), x => x.charCodeAt(0));
-    await gravar({ senha: { tipo: "convite", sal: bytes.slice(0, 16), hash: bytes.slice(16) } });
+  } else if (m.tipo === "criarCanal") {
+    if (e.aviso) return { erro: "Os avisos já estão ligados." };
+    const codigo = String(crypto.getRandomValues(new Uint32Array(1))[0] % 10000).padStart(4, "0");
+    await gravar({ testeAviso: { canal: novoCanal(), codigo, erros: 0 } });
+  } else if (m.tipo === "testarAviso") {
+    const t = e.testeAviso;
+    if (!t) return { erro: "Comece de novo." };
+    if (!(await publicar(t.canal, TEXTOS[idiomaDe(e)].teste(t.codigo)))) return { erro: "Não consegui enviar. Confira a internet." };
+    return { aviso: "Teste enviado. Peça o código ao protetor." };
+  } else if (m.tipo === "confirmarAviso") {
+    const t = e.testeAviso;
+    if (!t || e.aviso) return { erro: "Comece de novo." };
+    if (String(m.codigo).trim() !== t.codigo) {
+      t.erros++;
+      await gravar({ testeAviso: t.erros >= 5 ? null : t });
+      return { erro: "Código diferente do enviado." };
+    }
+    await gravar({ aviso: { canal: t.canal }, testeAviso: null });
+    const novo = await ler();
+    avisoDeRemocao(novo); await sinalDeVida(novo); avisar("ativado");
+  } else if (m.tipo === "cancelarAviso") {
+    await gravar({ testeAviso: null });
+  } else if (m.tipo === "verificarAgora") {
+    await verificar();
   } else if (m.tipo === "pedir") {
+    if (m.acao === "removerSenha" && !e.senha && !e.aviso) return { erro: "Não há protetor para remover." };
     if (e.pedido && !vencido(e.pedido)) return { erro: "Já há um pedido em andamento." };
-    if (!["pausar", "removerSite", "removerSenha"].includes(m.acao)) return { erro: "Ação inválida." };
+    if (!["pausar", "removerSite", "removerSenha", "liberar"].includes(m.acao)) return { erro: "Ação inválida." };
+    if (m.acao === "liberar") {
+      const d = dominio(m.site);
+      if (!d) return { erro: "Endereço inválido. Exemplo: site.com" };
+      if (dentro(d, e.sites)) return { erro: "Esse site está na sua lista. Remova-o por lá." };
+      if (dentro(d, e.liberados)) return { erro: "Esse site já está liberado." };
+      if (BUSCADOR.test(d) || OBVIO.test(d)) return { erro: "Esse endereço não pode ser liberado." };
+      if (e.liberados.length >= 200) return { erro: "A lista está cheia." };
+      if (!(await bloqueados([d]))[0] && !e.diario.some(x => x.tipo === "site" && x.alvo.replace(/^www\./, "") === d)) return { erro: "Esse site não está bloqueado." };
+      m.site = d;
+      // nos primeiros 10 minutos sai na hora (com senha de protetor, sempre espera)
+      const idade = Date.now() - e.rapidos[d];
+      if (!e.senha && idade >= 0 && idade < DESFAZER && await duvidoso(d)) {
+        await gravar({ liberados: [...e.liberados, d].sort(), diario: [...e.diario, { t: Date.now(), tipo: "desligar", alvo: "Desbloqueou " + d + " por engano" }].slice(-1000) });
+        avisar("liberou");
+        await aplicar();
+        return { liberado: true };
+      }
+    }
     await gravar({ pedido: { acao: m.acao, site: m.site || null, ticks: 0, ultimo: Date.now(), liberadoEm: null, erros: 0 } });
     chrome.alarms.create("tique", { periodInMinutes: 1 });
   } else if (m.tipo === "cancelar") {
@@ -169,19 +227,24 @@ async function tratar(m) {
   } else if (m.tipo === "confirmar") {
     const p = e.pedido, agora = Date.now();
     if (!p || !p.liberadoEm || vencido(p)) return { erro: "Ainda não liberado ou já expirou." };
-    if (e.senha && String(await hash(e.senha.tipo === "convite" ? String(m.senha || "").toUpperCase().replace(/[^A-Z0-9]/g, "") : String(m.senha || ""), e.senha.sal)) !== String(e.senha.hash)) {
+    if (e.senha && !iguais(await hash(e.senha.tipo === "convite" ? String(m.senha || "").toUpperCase().replace(/[^A-Z0-9]/g, "") : String(m.senha || ""), e.senha.sal), e.senha.hash)) {
       p.erros++;
       await gravar({ pedido: p.erros >= 3 ? null : p });
       return { erro: p.erros >= 3 ? "3 erros: pedido cancelado." : "Senha incorreta." };
     }
-    if (p.acao === "pausar") await gravar({ pausaAte: agora + PAUSA });
-    if (p.acao === "removerSite") { delete e.novos[p.site]; await gravar({ sites: e.sites.filter(s => s !== p.site), novos: e.novos }); }
-    if (p.acao === "removerSenha") await gravar({ senha: null });
+    if (p.acao === "pausar") { await gravar({ pausaAte: agora + PAUSA }); avisar("pausou"); }
+    if (p.acao === "removerSite") { delete e.novos[p.site]; await gravar({ sites: e.sites.filter(s => s !== p.site), novos: e.novos }); avisar("removeuSite"); }
+    if (p.acao === "liberar") { await gravar({ liberados: [...new Set([...e.liberados, p.site])].sort() }); avisar("liberou"); }
+    if (p.acao === "removerSenha") {
+      if (e.aviso) { await calarSinal(e.aviso.canal); await publicar(e.aviso.canal, TEXTOS[idiomaDe(e)].removeu); }
+      await gravar({ senha: null, aviso: null, pendentes: [] });
+      chrome.runtime.setUninstallURL("");
+    }
     await gravar({ pedido: null });
   } else if (m.tipo === "fantasma") {
     await gravar({ fantasma: m.ligar === true });
   } else if (m.tipo === "pref") {
-    if (m.chave === "som" || m.chave === "avisoVisto") await gravar({ [m.chave]: m.valor === true });
+    if (["som", "avisoVisto", "autoAtualizar"].includes(m.chave)) await gravar({ [m.chave]: m.valor === true });
     if (m.chave === "idioma") await gravar({ idioma: ["pt", "en"].includes(m.valor) ? m.valor : null });
     if (m.chave === "menu") await gravar({ menu: limparMenu(m.valor), avisoVisto: true });
   } else if (m.tipo === "nota") {
@@ -190,8 +253,6 @@ async function tratar(m) {
     if (texto) await gravar({ notas: [...e.notas, texto] });
   } else if (m.tipo === "apagarNota") {
     await gravar({ notas: e.notas.filter((_, i) => i !== m.i) });
-  } else if (m.tipo === "meuConvite") {
-    await gravar({ meusConvites: [...e.meusConvites, String(m.convite).slice(0, 100)].slice(-50) });
   } else if (m.tipo === "exportar") {
     return exportar(e);
   } else if (m.tipo === "importar") {
@@ -204,22 +265,32 @@ async function tratar(m) {
   }
   if (m.tipo === "pedir") {
     const { diario } = await ler();
-    const nomes = { pausar: "Tentou desligar a proteção", removerSite: "Pediu para remover " + m.site, removerSenha: "Pediu para remover o protetor" };
+    const nomes = { pausar: "Tentou desligar a proteção", removerSite: "Pediu para remover " + m.site, liberar: "Pediu para desbloquear " + m.site, removerSenha: "Pediu para remover o protetor" };
     await gravar({ diario: [...diario, { t: Date.now(), tipo: "desligar", alvo: nomes[m.acao] }].slice(-1000) });
+    avisar(m.acao);
   }
   await aplicar();
   return {};
 }
 
 // Quais destes endereços são bloqueados? (resultados de busca e histórico)
+const AJUDA_SITES = ["yourbrainonporn.com", "yourbrainrebalanced.com", "pornhelp.org", "antipornography.org", "fightthenewdrug.org"];
 let base;
+const EXPLICITO = /porn|xvideos|xnxx|xhamster|hentai|redtube|brazzers|\.(xxx|adult|sex)$/;
+const listaAdulta = () => base ??= fetch(chrome.runtime.getURL("regras.json")).then(r => r.json()).then(r => new Set(r[0].condition.requestDomains));
+// pode ter sido engano: fora da lista de sites adultos e sem nome explícito
+async function duvidoso(host) {
+  const lista = await listaAdulta(), p = host.split(".");
+  return !EXPLICITO.test(host) && !p.some((_, i) => i < p.length - 1 && lista.has(p.slice(i).join(".")));
+}
 async function bloqueados(hosts) {
-  base ??= fetch(chrome.runtime.getURL("regras.json")).then(r => r.json()).then(r => new Set(r[0].condition.requestDomains));
-  const lista = await base, { sites } = await ler(), meus = new Set(sites);
+  const lista = await listaAdulta(), { sites, liberados } = await ler(), meus = new Set(sites);
   return hosts.map(h => {
     h = String(h).toLowerCase().slice(0, 253);
-    if (/porn|xvideos|xnxx|xhamster|hentai|redtube|brazzers|\.(xxx|adult|sex)$/.test(h)) return true;
+    if (dentro(h, liberados)) return false;
+    if (EXPLICITO.test(h)) return true;
     const p = h.split(".");
+    if (p.some((_, i) => AJUDA_SITES.includes(p.slice(i).join(".")))) return false;
     return p.some((_, i) => i < p.length - 1 && (lista.has(p.slice(i).join(".")) || meus.has(p.slice(i).join("."))));
   });
 }
@@ -229,34 +300,26 @@ chrome.runtime.onMessage.addListener((m, quem, responder) => {
   return true;
 });
 
-// Opcional: apaga sites adultos do histórico, para não virarem sugestão
-async function apagarSeAdulto(urls) {
-  const validas = urls.filter(u => /^https?:/.test(u));
-  const sim = await bloqueados(validas.map(u => new URL(u).hostname));
-  await Promise.all(validas.filter((_, i) => sim[i]).map(url => chrome.history.deleteUrl({ url })));
-}
-let ouvindo = false;
-async function historico(varrer) {
-  if (!chrome.history) return;
-  if (!ouvindo) { ouvindo = true; chrome.history.onVisited.addListener(i => apagarSeAdulto([i.url])); }
-  if (varrer) await apagarSeAdulto((await chrome.history.search({ text: "", startTime: 0, maxResults: 100000 })).map(i => i.url));
-}
-historico();
-chrome.permissions.onAdded.addListener(() => historico(true));
-
 let fila = Promise.resolve();
+// bancos e pagamentos ficam fora de tudo
+const SENSIVEL = /(\.b\.br|\.bank|(^|\.)(bb\.com\.br|itau\.com\.br|bradesco\.com\.br|santander\.com\.br|caixa\.gov\.br|nubank\.com\.br|inter\.co|paypal\.com|mercadopago\.com(\.br)?))$/;
 // Diário das tentativas (fica só neste computador)
 function registrar(tipo, alvo) {
   fila = fila.then(async () => {
-    const { diario } = await ler();
-    const agora = Date.now();
+    const { diario, rapidos } = await ler();
+    const agora = Date.now(), d = alvo.replace(/^www\./, "");
+    // os 10 minutos contam do PRIMEIRO bloqueio; visitar de novo não recomeça
+    if (tipo === "site" && !Object.hasOwn(rapidos, d) && Object.keys(rapidos).length < 500 && await duvidoso(d))
+      await gravar({ rapidos: { ...rapidos, [d]: agora } });
     if (diario.some(d => d.tipo === tipo && d.alvo === alvo && agora - d.t < 60000)) return;
     await gravar({ diario: [...diario, { t: agora, tipo, alvo }].slice(-1000) });
+    avisar("acesso");
   }).catch(() => {});
 }
 chrome.webNavigation.onBeforeNavigate.addListener(async d => {
   if (d.frameId !== 0 || !/^https?:/.test(d.url)) return;
   const host = new URL(d.url).hostname;
+  if (SENSIVEL.test(host)) return;
   if ((await bloqueados([host]))[0]) registrar("site", host);
 });
 chrome.runtime.onMessage.addListener((m, quem) => {
@@ -273,14 +336,22 @@ chrome.runtime.onMessage.addListener((m, quem, responder) => {
 });
 chrome.runtime.onMessage.addListener((m, quem, responder) => {
   if (quem.id !== chrome.runtime.id || m.tipo !== "pausado") return;
-  ler().then(e => responder(estaPausado(e.pausaAte)));
+  // em site liberado, o detector também fica quieto
+  const host = quem.url?.startsWith("http") ? new URL(quem.url).hostname : "";
+  ler().then(e => responder(estaPausado(e.pausaAte) || dentro(host, e.liberados)));
   return true;
+});
+
+// botão "Foi engano?" da página bloqueada: só abre as configurações
+chrome.runtime.onMessage.addListener((m, quem) => {
+  if (quem.id === chrome.runtime.id && m.tipo === "abrirEngano" && quem.tab && quem.frameId === 0)
+    chrome.tabs.update(quem.tab.id, { url: chrome.runtime.getURL("opcoes.html#engano") });
 });
 
 // Só aceita comandos das telas da própria extensão; um comando por vez
 chrome.runtime.onMessage.addListener((m, quem, responder) => {
   if (quem.id !== chrome.runtime.id || !quem.url?.startsWith(chrome.runtime.getURL(""))) return;
-  if (m.tipo === "tocarSom" || m.tipo === "filtrar" || m.tipo === "pausado" || m.tipo === "fantasmaLigado") return;
+  if (m.tipo === "abrirEngano" || m.tipo === "tocarSom" || m.tipo === "filtrar" || m.tipo === "pausado" || m.tipo === "fantasmaLigado") return;
   if (m.tipo === "som") { tocar(); return; }
   fila = fila.then(() => tratar(m)).then(responder, () => responder({ erro: "Algo deu errado." }));
   return true;
@@ -304,4 +375,45 @@ async function tocar() {
   await chrome.runtime.sendMessage({ tipo: "tocarSom" });
 }
 chrome.runtime.onStartup.addListener(aplicar);
-chrome.alarms.onAlarm.addListener(a => { fila = fila.then(a.name === "tique" ? tique : aplicar).catch(() => {}); });
+chrome.alarms.onAlarm.addListener(a => { if (a.name === "rotina") return rotina().catch(() => {}); fila = fila.then(a.name === "tique" ? tique : aplicar).catch(() => {}); });
+
+// ---------- avisos ao protetor, sinal de vida e atualizações ----------
+function avisar(tipo) {
+  fila = fila.then(async () => {
+    const e = await ler(), agora = Date.now();
+    if (!e.aviso || (tipo === "acesso" && agora - (e.avisoEm || 0) < 900000)) return;
+    await gravar({ pendentes: [...e.pendentes, { tipo, id: agora + Math.random() }].slice(-20), ...(tipo === "acesso" ? { avisoEm: agora } : {}) });
+    enviarPendentes();
+  }).catch(() => {});
+}
+let correio = Promise.resolve();
+// a rede fica fora da fila de comandos, para nunca travar as telas
+function enviarPendentes() {
+  correio = correio.then(async () => {
+    const e = await ler();
+    if (!e.aviso) return;
+    for (const p of e.pendentes) {
+      if (!(await publicar(e.aviso.canal, TEXTOS[idiomaDe(e)][p.tipo]))) break; // tenta de novo depois
+      await (fila = fila.then(async () => gravar({ pendentes: (await ler()).pendentes.filter(x => x.id !== p.id) })));
+    }
+  }).catch(() => {});
+}
+async function selo() {
+  const { atualizacao, fantasma } = await ler();
+  const nova = !fantasma && atualizacao?.versao && maisNova(atualizacao.versao, chrome.runtime.getManifest().version);
+  await chrome.action.setBadgeText({ text: nova ? "NEW" : "" });
+  await chrome.action.setBadgeBackgroundColor({ color: "#e0443b" });
+}
+async function verificar() {
+  const versao = await buscarVersao(), { atualizacao } = await ler();
+  await gravar({ atualizacao: { versao: versao || atualizacao?.versao || null, checado: Date.now(), erro: !versao } });
+  await selo();
+}
+async function rotina() {
+  const e = await ler();
+  if (e.aviso) { avisoDeRemocao(e); await sinalDeVida(e); enviarPendentes(); }
+  const falhou = e.atualizacao?.erro;
+  if (e.autoAtualizar && Date.now() - (e.atualizacao?.checado || 0) >= (falhou ? DIAS : INTERVALO)) fila = fila.then(verificar).catch(() => {});
+}
+chrome.alarms.get("rotina").then(a => a || chrome.alarms.create("rotina", { delayInMinutes: 1, periodInMinutes: 360 }));
+chrome.runtime.onStartup.addListener(() => rotina().catch(() => {}));

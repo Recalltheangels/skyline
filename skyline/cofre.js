@@ -1,11 +1,13 @@
 // Dados guardados com AES-256-GCM. A chave não pode ser exportada e fica no IndexedDB da extensão.
-const PADRAO = { sites: [], novos: {}, senha: null, pedido: null, pausaAte: 0, diario: [], notas: [], som: true,
-  menu: { agenda: true, notas: true, protetor: false, lista: false }, avisoVisto: false, fantasma: false, meusConvites: [], idioma: null };
+const PADRAO = { sites: [], liberados: [], rapidos: {}, novos: {}, senha: null, pedido: null, pausaAte: 0, diario: [], notas: [], som: true,
+  menu: { agenda: true, notas: true, protetor: false, lista: false }, avisoVisto: false, fantasma: false, meusConvites: [], idioma: null,
+  aviso: null, testeAviso: null, pendentes: [], avisoEm: 0, autoAtualizar: true, atualizacao: null };
 function banco(modo, acao) {
   return new Promise((ok, falha) => {
     const abrir = indexedDB.open("skyline", 1);
     abrir.onupgradeneeded = () => abrir.result.createObjectStore("chaves");
     abrir.onerror = () => falha(abrir.error);
+    abrir.onblocked = () => falha(new Error("banco ocupado"));
     abrir.onsuccess = () => {
       const t = abrir.result.transaction("chaves", modo), pedido = acao(t.objectStore("chaves"));
       t.oncomplete = () => { abrir.result.close(); ok(pedido.result); };

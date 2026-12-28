@@ -56,3 +56,7 @@ li.novo{animation:entra .6s both}
 .temas{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}.temas button{padding:7px 12px;font-size:13px;border-radius:30px;background:#dceaff;color:#0b3d91}.temas button.on{background:#0b3d91;color:#fff}
 .player{text-align:center}.player video{width:100%;max-width:260px;aspect-ratio:37/64;border-radius:16px;background:#0d2344;box-shadow:0 8px 22px #0b3d9140;animation:sobe .4s}.player p{margin:8px 0 0}
 details.ver{margin:8px 0}details.ver summary{cursor:pointer;font-weight:700;text-decoration:underline}details.ver .demo{max-width:240px;aspect-ratio:37/64}
+#novaVersao{display:block;width:100%;background:#ffd65a;color:#0d2344;font-weight:800;margin:8px 0;animation:pula .5s}
+.destaque.pequeno{font-size:15px;overflow-wrap:anywhere;user-select:all}
+
+#recentes{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0;overflow-wrap:anywhere}

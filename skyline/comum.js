@@ -2,7 +2,7 @@ const $ = id => document.getElementById(id);
 const MESES = LANG === "en" ? ["January","February","March","April","May","June","July","August","September","October","November","December"] : ["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
 const estado = () => lerCofre();
 const seloDe = h => Array.from(h.slice(0, 2), n => n.toString(16).padStart(2, "0")).join("").toUpperCase();
-const nomes = { pausar: "desligar a proteção", removerSite: "remover um site", removerSenha: "remover o protetor" };
+const nomes = { pausar: "desligar a proteção", removerSite: "remover um site", liberar: "desbloquear um site", removerSenha: "remover o protetor" };
 const dois = n => String(n).padStart(2, "0");
 const mmss = s => Math.floor(s / 60) + ":" + dois(s % 60);
 const el = (tag, classe, texto) => { const e = document.createElement(tag); if (classe) e.className = classe; if (texto) e.textContent = texto; return e; };
@@ -16,6 +16,7 @@ async function enviar(m) {
 
 // Proteção, pedido com cronômetro e lista de sites
 function mostrarBase(e) {
+  mostrarAtualizacao(e);
   const agora = Date.now(), pausado = e.pausaAte > agora && e.pausaAte - agora <= 900000;
   $("status").classList.toggle("pausa", pausado);
   $("status").textContent = pausado ? "⏸ Pausada até " + new Date(e.pausaAte).toLocaleTimeString(LANG === "en" ? "en-US" : "pt-BR") : "✓ Você está protegido";
@@ -49,6 +50,17 @@ function mostrarBase(e) {
     b.onclick = () => enviar(resta ? { tipo: "desfazer", site } : { tipo: "pedir", acao: "removerSite", site });
   }
 }
+
+function mostrarAtualizacao(e) {
+  const atual = chrome.runtime.getManifest().version, a = e.atualizacao;
+  const nova = a?.versao && a.versao.localeCompare(atual, undefined, { numeric: true }) > 0;
+  $("novaVersao").hidden = !nova;
+  $("novaVersao").textContent = nova ? "🎉 Nova versão " + a.versao + " disponível. Ver novidades" : "";
+  $("estadoAt").textContent = !a ? "Você usa a versão " + atual + "." : a.erro ? "Não consegui verificar. Tente mais tarde."
+    : nova ? "Há uma versão nova: " + a.versao : "✓ Você está na versão mais recente (" + atual + ").";
+  $("autoAt").checked = e.autoAtualizar;
+}
+const abrirLogs = () => chrome.tabs.create({ url: "https://recalltheangels.github.io/skyline/logs.html?v=" + chrome.runtime.getManifest().version + "&l=" + LANG });
 
 // Calendário: dias com tentativa ficam vermelhos
 let mes = new Date(new Date().getFullYear(), new Date().getMonth(), 1), dia = null;
@@ -102,6 +114,9 @@ function mostrarNotas(e) {
 }
 
 function ligarComum() {
+  $("verificar").onclick = async () => { $("estadoAt").textContent = "Verificando..."; await enviar({ tipo: "verificarAgora" }); };
+  $("autoAt").onchange = () => enviar({ tipo: "pref", chave: "autoAtualizar", valor: $("autoAt").checked });
+  $("novaVersao").onclick = $("verLogs").onclick = abrirLogs;
   $("formConfirma").onsubmit = async ev => { ev.preventDefault(); await enviar({ tipo: "confirmar", senha: $("senhaConfirma").value }); $("senhaConfirma").value = ""; };
   $("cancelar").onclick = () => enviar({ tipo: "cancelar" });
   $("formSite").onsubmit = async ev => { ev.preventDefault(); const r = await enviar({ tipo: "adicionar", site: $("site").value }); if (!r?.erro) $("site").value = ""; };

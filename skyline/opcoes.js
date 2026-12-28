@@ -1,22 +1,62 @@
-let passo = null;
 async function mostrar() {
   const e = await estado();
   mostrarBase(e); mostrarAgenda(e); mostrarNotas(e);
-  $("temSenha").hidden = !e.senha;
-  if (e.senha) { passo = null; $("selo").textContent = seloDe(e.senha.hash); }
-  $("linhaSelo").hidden = e.senha?.tipo !== "convite";
-  // quem já tem protetor ainda pode criar um código para outra pessoa
-  $("escolha").hidden = !!passo;
-  for (const b of $("escolha").querySelectorAll("[data-passo=perto], [data-passo=longe]")) b.hidden = !!e.senha;
-  for (const id of ["perto", "longe", "souEu"]) $(id).hidden = passo !== id;
-  $("voltar").hidden = !passo;
+  $("temProtetor").hidden = !e.senha && !e.aviso;
+  $("linhaAvisos").hidden = !e.aviso; $("linhaSenha").hidden = !e.senha;
+  $("semSenha").hidden = !!e.senha; $("semAvisos").hidden = !!e.aviso;
+  $("criarCanal").hidden = !!e.testeAviso; $("passosCanal").hidden = !e.testeAviso;
+  $("canal").textContent = e.testeAviso?.canal || "";
+  mostrarEngano(e);
 }
+// Bloqueios por engano: atalhos dos últimos bloqueados e a lista do que foi liberado
+function mostrarEngano(e) {
+  const digitado = $("siteEngano").value.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").split("/")[0];
+  const idade = Date.now() - e.rapidos[digitado];
+  const resta = !e.senha && idade >= 0 && idade < 600000 ? Math.ceil((600000 - idade) / 1000) : 0;
+  const texto = traduzir(resta ? "Desbloquear agora (" + mmss(resta) + ")" : "Desbloquear");
+  if ($("desbloquear").textContent !== texto) $("desbloquear").textContent = texto;
+  const recentes = [...new Set(e.diario.filter(d => d.tipo === "site").map(d => d.alvo.replace(/^www\./, "")).reverse())]
+    .filter(s => !e.liberados.includes(s)).slice(0, 3);
+  const chave = recentes.join() + "|" + e.liberados.join();
+  if ($("engano").dataset.chave === chave) return;
+  $("engano").dataset.chave = chave;
+  $("recentes").replaceChildren(...recentes.map(site => {
+    const b = el("button", "leve", site); b.type = "button";
+    b.onclick = () => { $("siteEngano").value = site; mostrar(); };
+    return b;
+  }));
+  $("liberados").replaceChildren(...e.liberados.map(site => {
+    const li = el("li"), b = el("button", "leve", "Bloquear de novo");
+    b.onclick = () => enviar({ tipo: "bloquearDeNovo", site });
+    li.append(site, b); return li;
+  }));
+}
+$("formEngano").onsubmit = async ev => {
+  ev.preventDefault();
+  const r = await enviar({ tipo: "pedir", acao: "liberar", site: $("siteEngano").value });
+  if (!r?.erro) { $("siteEngano").value = ""; if (!r.liberado) scrollTo({ top: 0, behavior: "smooth" }); }
+};
+// Nada é enviado sozinho: abre o GitHub com o texto pronto, e a pessoa decide se publica
+$("siteEngano").oninput = () => mostrar();
+$("report").onclick = async () => {
+  const r = await enviar({ tipo: "endereco", site: $("siteEngano").value });
+  if (!r?.dominio) return;
+  if (!confirm(traduzir("O aviso fica público no GitHub e precisa de uma conta. O endereço do site vai aparecer. Abrir?"))) return;
+  const en = LANG === "en", versao = chrome.runtime.getManifest().version;
+  const titulo = (en ? "Blocked by mistake: " : "Bloqueado por engano: ") + r.dominio;
+  const corpo = en ? "Site: " + r.dominio + "\nSkyline version: " + versao + "\n\nWhat is this site about?\n"
+    : "Site: " + r.dominio + "\nVersão da Skyline: " + versao + "\n\nDo que é esse site?\n";
+  chrome.tabs.create({ url: "https://github.com/Recalltheangels/skyline/issues/new?title=" + encodeURIComponent(titulo) + "&body=" + encodeURIComponent(corpo) });
+};
+$("criarCanal").onclick = () => enviar({ tipo: "criarCanal" });
+$("cancelarCanal").onclick = () => enviar({ tipo: "cancelarAviso" });
+$("copiarCanal").onclick = () => navigator.clipboard.writeText($("canal").textContent);
+$("testar").onclick = async () => { const r = await enviar({ tipo: "testarAviso" }); $("respostaTeste").textContent = r?.aviso || ""; };
+$("formCodigo").onsubmit = async ev => { ev.preventDefault(); await enviar({ tipo: "confirmarAviso", codigo: $("codigoAviso").value }); $("codigoAviso").value = ""; };
 $("formSenha").onsubmit = async ev => { ev.preventDefault();
   if ($("senha1").value !== $("senha2").value) { $("erro").textContent = "As duas senhas estão diferentes."; return; }
   await enviar({ tipo: "criarSenha", senha: $("senha1").value }); $("formSenha").reset(); };
 $("tirarSenha").onclick = () => enviar({ tipo: "pedir", acao: "removerSenha" });
-for (const b of document.querySelectorAll("[data-passo]")) b.onclick = () => { passo = b.dataset.passo; mostrar(); };
-$("voltar").onclick = () => { passo = null; mostrar(); };
 const abas = [...document.querySelectorAll("[data-aba]")];
 for (const b of abas) b.onclick = () => aba(b.dataset.aba);
 function tema(id) {
@@ -34,25 +74,6 @@ function aba(nome) {
     if (on) $("pilula").style.transform = "translateX(" + i * 100 + "%)";
   });
 }
-$("usar").onclick = () => enviar({ tipo: "usarConvite", convite: $("convite").value });
-// Protetor: a senha fica com ele; o código só leva a "impressão digital" dela
-$("gerar").onclick = async () => {
-  const l = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
-  const senha = Array.from(crypto.getRandomValues(new Uint32Array(10)), n => l[n % l.length]).join("");
-  const sal = crypto.getRandomValues(new Uint8Array(16));
-  const chave = await crypto.subtle.importKey("raw", new TextEncoder().encode(senha), "PBKDF2", false, ["deriveBits"]);
-  const h = new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", iterations: 200000, salt: sal }, chave, 256));
-  const convite = "SKY-" + btoa(String.fromCharCode(...sal, ...h));
-  await enviar({ tipo: "meuConvite", convite });
-  $("minhaSenha").textContent = senha.slice(0, 5) + "-" + senha.slice(5);
-  $("meuConvite").value = convite; $("meuSelo").textContent = seloDe(h); $("resultado").hidden = false;
-};
-$("copiar").onclick = async () => { await navigator.clipboard.writeText($("meuConvite").value); $("copiar").textContent = "Copiado ✓"; };
-chrome.permissions.contains({ permissions: ["history"] }).then(v => $("hist").checked = v);
-$("hist").onchange = async () => {
-  if ($("hist").checked) $("hist").checked = await chrome.permissions.request({ permissions: ["history"] });
-  else await chrome.permissions.remove({ permissions: ["history"] });
-};
 estado().then(e => $("som").checked = e.som);
 $("som").onchange = () => enviar({ tipo: "pref", chave: "som", valor: $("som").checked });
 $("fazerBackup").onclick = async () => {
@@ -75,4 +96,12 @@ $("formRestaurar").onsubmit = async ev => {
   if (r?.aviso) $("formRestaurar").reset();
 };
 for (const b of document.querySelectorAll(".ligarFantasma")) b.onclick = () => enviar({ tipo: "fantasma", ligar: true });
-ligarComum(); aba("sites"); mostrar(); setInterval(mostrar, 1000);
+ligarComum(); aba("sites");
+// quem vem da página bloqueada já encontra o último site preenchido
+mostrar().then(async () => {
+  if (location.hash !== "#engano") return;
+  const ultimo = (await estado()).diario.filter(d => d.tipo === "site").at(-1);
+  if (ultimo && Date.now() - ultimo.t < 600000) $("siteEngano").value = ultimo.alvo.replace(/^www\./, "");
+  await mostrar();
+  $("engano").scrollIntoView();
+}); setInterval(mostrar, 1000);

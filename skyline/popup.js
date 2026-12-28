@@ -4,8 +4,7 @@ async function mostrar() {
   mostrarBase(e); mostrarAgenda(e); mostrarNotas(e);
   $("aviso").classList.toggle("some", e.avisoVisto);
   for (const m of MODS) { $("m-" + m).classList.toggle("aberto", !!e.menu[m]); $("m-" + m).inert = !e.menu[m]; $("v-" + m).checked = !!e.menu[m]; }
-  $("colar").hidden = !!e.senha;
-  $("estadoProtetor").textContent = e.senha ? "✅ Protetor ativado" + (e.senha.tipo === "convite" ? " · selo " + seloDe(e.senha.hash) : "") : "Peça o código a alguém de confiança.";
+  $("estadoProtetor").textContent = e.senha || e.aviso ? "✅ Protetor ativado" : "Escolha alguém de confiança.";
 }
 for (const m of MODS) $("v-" + m).onchange = async () => {
   const { menu } = await estado();
@@ -16,7 +15,6 @@ $("boxFantasma").inert = true;
 $("abrirFantasma").onclick = () => { $("boxFantasma").inert = !$("boxFantasma").classList.toggle("aberto"); };
 $("abrirPersonalizar").onclick = () => { $("gaveta").inert = !$("gaveta").classList.toggle("aberto"); };
 $("fecharAviso").onclick = () => enviar({ tipo: "pref", chave: "avisoVisto", valor: true });
-$("usar").onclick = () => enviar({ tipo: "usarConvite", convite: $("convite").value });
 $("esteSite").onclick = async () => {
   const [a] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (!/^https?:/.test(a?.url || "")) { $("erro").textContent = "Esta página não pode ser bloqueada."; return; }
