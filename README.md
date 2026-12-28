@@ -1,7 +1,5 @@
 
 
-https://github.com/user-attachments/assets/bb7b4567-3bae-4f2d-a438-b45db7120454
-
 <div align="center">
 
 ![Skyline](docs/banner.png)
