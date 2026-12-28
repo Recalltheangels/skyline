@@ -41,11 +41,19 @@ const maisNova = (a, b) => {
   for (let i = 0; i < 4; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
   return false;
 };
+const PAGINA = "https://github.com/Recalltheangels/skyline/releases/latest";
+const versaoValida = t => { const v = String(t).replace(/^v/i, ""); return /^\d{1,4}(\.\d{1,4}){1,3}$/.test(v) ? v : null; };
+const pedirSemDados = url => fetch(url, { cache: "no-store", credentials: "omit", signal: AbortSignal.timeout(8000) });
 async function buscarVersao() {
   try {
-    const r = await fetch(ULTIMA, { cache: "no-store", credentials: "omit", signal: AbortSignal.timeout(8000) });
-    if (!r.ok) return null;
-    const v = String((await r.json()).tag_name).replace(/^v/i, "");
-    return /^\d{1,4}(\.\d{1,4}){1,3}$/.test(v) ? v : null;
+    const r = await pedirSemDados(ULTIMA);
+    const v = r.ok && versaoValida((await r.json()).tag_name);
+    if (v) return v;
+  } catch {}
+  // a API tem limite por hora; a página comum leva a .../releases/tag/NÚMERO
+  try {
+    const r = await pedirSemDados(PAGINA);
+    const m = r.ok && r.url.match(/^https:\/\/github\.com\/Recalltheangels\/skyline\/releases\/tag\/([^/?#]+)$/i);
+    return m ? versaoValida(m[1]) : null;
   } catch { return null; }
 }
