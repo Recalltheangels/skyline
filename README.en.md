@@ -6,7 +6,11 @@ A free, open source Chrome extension that blocks adult websites.
 
 **[⬇️ Download](https://github.com/Recalltheangels/skyline/releases/latest)** · **[🌐 Website](https://recalltheangels.github.io/skyline/)** · **[Português](README.md)**
 
-</div>
+</div> 
+
+https://github.com/user-attachments/assets/70c17284-ca3f-4e80-ac6c-8ad2bd40fca6
+
+
 
 ## ✨ Features
 
