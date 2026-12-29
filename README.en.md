@@ -8,7 +8,8 @@ A free, open source Chrome extension that blocks adult websites.
 
 </div> 
 
-https://github.com/user-attachments/assets/70c17284-ca3f-4e80-ac6c-8ad2bd40fca6
+
+https://github.com/user-attachments/assets/e635c507-2f01-4a6d-a97c-2e546717df96
 
 
 
