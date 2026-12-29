@@ -60,3 +60,6 @@ details.ver{margin:8px 0}details.ver summary{cursor:pointer;font-weight:700;text
 .destaque.pequeno{font-size:15px;overflow-wrap:anywhere;user-select:all}
 
 #recentes{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0;overflow-wrap:anywhere}
+.strike{display:flex;align-items:center;gap:10px}.strike>span{font-size:28px}.strike b{font-size:34px;color:#e8590c;line-height:1}.strike div{display:flex;flex-direction:column;font-weight:700}.strike small{font-weight:400;color:#546a86}
+.modos{display:flex;gap:6px;margin-top:10px;background:#eef6ff;border-radius:14px;padding:5px}.modos button{flex:1;background:none;color:#0b3d91;font-weight:700}.modos button.on{background:#1457b8;color:#fff}.nota{font-size:13px;color:#546a86;margin:8px 0 0}
+#certeza{background:#fff6d6;border:2px solid #e3b012;border-radius:12px;padding:10px 12px;margin-top:10px;animation:pula .4s}#certeza p{margin:0 0 6px}

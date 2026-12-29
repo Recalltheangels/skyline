@@ -42,13 +42,14 @@ function desenhar() {
   $("sua").hidden = !/^[0-9.]{1,15}$/.test(v || "");
   $("sua").textContent = (L === "pt" ? "Você está usando a versão " : "You are using version ") + v + ".";
   const n = NOTAS[L], fixa = () => cartao(n[0], "", n[1].map(x => "- " + x).join("\n") + "\n## " + n[2] + "\n" + n[3].map(x => "- " + x).join("\n"));
-  const outras = versoes.filter(r => !/^v?1\.9\.[012]$/i.test(r.tag_name));
-  const novas = outras.filter(r => String(r.tag_name).replace(/^v/i, "").localeCompare("1.9.2", undefined, { numeric: true }) > 0);
+  const outras = versoes.filter(r => !/^v?(1\.9\.[012]|2\.0\.0)$/i.test(r.tag_name));
+  const novas = outras.filter(r => String(r.tag_name).replace(/^v/i, "").localeCompare("2.0.0", undefined, { numeric: true }) > 0);
   // 1.9.1: aparece mesmo quando o GitHub está limitando as consultas
   const pequena = () => cartao("Skyline 1.9.1", "", L === "pt" ? "Pequena atualização.\n- Corrige a verificação de versão nova, que falhava quando o servidor do GitHub limitava as consultas" : "Small update.\n- Fixes the new version check, which failed when GitHub's server limited requests");
   const revisao = () => cartao("Skyline 1.9.2", "", L === "pt" ? "Melhorias de segurança e desempenho, depois de uma revisão do código.\n- Sites adultos escondidos na busca também em páginas que não param de se atualizar\n- A marca de conteúdo adulto agora só vale no cabeçalho da página, para um texto publicado por terceiros não disparar o bloqueio" : "Security and performance improvements after a code review.\n- Adult sites are hidden from search even on pages that never stop updating\n- The adult content label now only counts in the page header, so content posted by third parties does not trigger the block");
+  const lite = () => cartao("Skyline 2.0.0", "", L === "pt" ? "Nova versão com o modo lite.\n- 🌱 Modo lite: uma opção sem bloqueio, com recados de apoio conforme o tempo passa\n- 🎮 Dois jogos para distrair: cobrinha e memória\n- 🔥 Contagem de dias seguidos sem pornografia no modo bloqueio, com recorde\n- Mudar para o lite pede confirmação, marca o calendário, zera a contagem (no lite os dias não contam) e avisa o protetor\n- Frases novas são baixadas do site do projeto, no máximo uma vez por dia, sem enviar nada\n- Segurança: com senha de protetor, o lite só liga com a senha; endereços da guia anônima nunca são guardados" : "New version with lite mode.\n- 🌱 Lite mode: an option without blocking, with supportive notes as time goes by\n- 🎮 Two games to distract you: snake and memory\n- 🔥 Count of days in a row without porn in blocking mode, with your best\n- Switching to lite asks for confirmation, marks the calendar, resets the count (days do not count in lite) and alerts the guardian\n- New messages are downloaded from the project website, at most once a day, sending nothing\n- Security: with a guardian password, lite needs the password; incognito addresses are never saved");
   const card = r => cartao(String(r.name || r.tag_name), new Date(r.published_at).toLocaleDateString(L === "pt" ? "pt-BR" : "en-US"), corpoDe(r));
-  $("versoes").replaceChildren(...novas.map(card), revisao(), pequena(), fixa(), ...outras.filter(r => !novas.includes(r)).map(card));
+  $("versoes").replaceChildren(...novas.map(card), lite(), revisao(), pequena(), fixa(), ...outras.filter(r => !novas.includes(r)).map(card));
 }
 for (const b of document.querySelectorAll("[data-l]")) b.onclick = () => { L = b.dataset.l; desenhar(); };
 desenhar();

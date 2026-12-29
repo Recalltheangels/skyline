@@ -17,9 +17,10 @@ async function enviar(m) {
 // Proteção, pedido com cronômetro e lista de sites
 function mostrarBase(e) {
   mostrarAtualizacao(e);
+  mostrarModo(e);
   const agora = Date.now(), pausado = e.pausaAte > agora && e.pausaAte - agora <= 900000;
   $("status").classList.toggle("pausa", pausado);
-  $("status").textContent = pausado ? "⏸ Pausada até " + new Date(e.pausaAte).toLocaleTimeString(LANG === "en" ? "en-US" : "pt-BR") : "✓ Você está protegido";
+  $("status").textContent = pausado ? "⏸ Pausada até " + new Date(e.pausaAte).toLocaleTimeString(LANG === "en" ? "en-US" : "pt-BR") : e.modo === "lite" ? "🌱 Modo lite: sem bloqueio" : "✓ Você está protegido";
   $("chave").checked = !pausado;
   const p = e.pedido && !(e.pedido.liberadoEm && agora - e.pedido.liberadoEm > 600000) ? e.pedido : null;
   $("caixaPedido").hidden = !p;
@@ -51,6 +52,34 @@ function mostrarBase(e) {
   }
 }
 
+function mostrarModo(e) {
+  const dias = diasLimpos(e.strikeDesde);
+  const lite = e.modo === "lite"; // no lite os dias não contam
+  $("dias").textContent = lite ? "⏸" : dias;
+  $("diasTexto").textContent = lite ? "no modo lite os dias não contam" : dias === 1 ? "dia seguido sem pornografia" : "dias seguidos sem pornografia";
+  $("recorde").textContent = "Recorde: " + Math.max(e.recorde, dias);
+  for (const b of document.querySelectorAll("[data-modo]")) b.classList.toggle("on", b.dataset.modo === e.modo);
+  if (e.modo === "lite") $("certeza").hidden = true;
+}
+function ligarModo() {
+  const fechar = () => { $("certeza").hidden = true; $("senhaLite").value = ""; };
+  for (const b of document.querySelectorAll("[data-modo]")) b.onclick = async () => {
+    if (b.dataset.modo === "bloqueio") { fechar(); return enviar({ tipo: "modoBloqueio" }); }
+    const e = await estado();
+    if (e.modo === "lite") return;
+    $("senhaLite").hidden = !e.senha;
+    $("certeza").hidden = false;
+    $("certeza").scrollIntoView({ block: "nearest", behavior: "smooth" });
+  };
+  $("naoLite").onclick = fechar;
+  $("simLite").onclick = async () => {
+    const r = await enviar({ tipo: "modoLite", senha: $("senhaLite").value });
+    if (!r?.erro) fechar();
+  };
+  $("jogos").onclick = () => chrome.tabs.create({ url: "jogos.html?l=" + LANG });
+  // sem essa opção do Chrome, a Skyline não enxerga a guia anônima
+  chrome.extension.isAllowedIncognitoAccess().then(ok => $("anonimo").hidden = ok);
+}
 function mostrarAtualizacao(e) {
   const atual = chrome.runtime.getManifest().version, a = e.atualizacao;
   const nova = a?.versao && a.versao.localeCompare(atual, undefined, { numeric: true }) > 0;
@@ -93,7 +122,7 @@ function mostrarAgenda(e, forcar) {
     if (!itens.length) detalhe.append(el("p", "bom", "🌤 Dia limpo. Nada registrado."));
     for (const d of itens) {
       const hora = new Date(d.t).toLocaleTimeString(LANG === "en" ? "en-US" : "pt-BR", { hour: "2-digit", minute: "2-digit" });
-      const texto = d.tipo === "site" ? "🚫 " + d.alvo : d.tipo === "pesquisa" ? "🔎 Pesquisa explícita (" + d.alvo + ")" : "⏻ " + d.alvo;
+      const texto = d.tipo === "site" ? "🚫 " + d.alvo : d.tipo === "acesso" ? "👁 " + d.alvo : d.tipo === "pesquisa" ? "🔎 Pesquisa explícita (" + d.alvo + ")" : "⏻ " + d.alvo;
       detalhe.append(el("p", "", hora + "  " + texto));
     }
   }
@@ -114,6 +143,7 @@ function mostrarNotas(e) {
 }
 
 function ligarComum() {
+  ligarModo();
   $("verificar").onclick = async () => { $("estadoAt").textContent = "Verificando..."; await enviar({ tipo: "verificarAgora" }); };
   $("autoAt").onchange = () => enviar({ tipo: "pref", chave: "autoAtualizar", valor: $("autoAt").checked });
   $("novaVersao").onclick = $("verLogs").onclick = abrirLogs;

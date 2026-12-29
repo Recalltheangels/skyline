@@ -1,5 +1,5 @@
 // Dados guardados com AES-256-GCM. A chave não pode ser exportada e fica no IndexedDB da extensão.
-const PADRAO = { sites: [], liberados: [], rapidos: {}, novos: {}, senha: null, pedido: null, pausaAte: 0, diario: [], notas: [], som: true,
+const PADRAO = { sites: [], liberados: [], rapidos: {}, modo: "bloqueio", strikeDesde: 0, recorde: 0, novos: {}, senha: null, pedido: null, pausaAte: 0, diario: [], notas: [], som: true,
   menu: { agenda: true, notas: true, protetor: false, lista: false }, avisoVisto: false, fantasma: false, meusConvites: [], idioma: null,
   aviso: null, testeAviso: null, pendentes: [], avisoEm: 0, autoAtualizar: true, atualizacao: null };
 function banco(modo, acao) {
@@ -31,3 +31,5 @@ async function abrirCofre() {
   } catch { return null; }
 }
 const lerCofre = async () => ({ ...structuredClone(PADRAO), ...await abrirCofre() });
+// dias de calendário sem acesso, contados desde o último (ou desde a instalação)
+const diasLimpos = desde => desde ? Math.max(0, Math.round((new Date().setHours(0, 0, 0, 0) - new Date(desde).setHours(0, 0, 0, 0)) / 86400000)) : 0;

@@ -1,0 +1,78 @@
+{
+ "pt": {
+  "0": [
+   "Você não precisa disso agora. O que você queria fazer antes de chegar aqui?",
+   "Pare um segundo e respire. Seu objetivo continua esperando por você.",
+   "Isso passa. Fechar esta aba já é uma vitória.",
+   "Você tem certeza de que é isso que precisa agora?",
+   "Lembre por que você começou. Dá tempo de voltar."
+  ],
+  "5": [
+   "5 minutos. Dá para anotar três coisas que você quer fazer hoje.",
+   "5 minutos. Um copo de água e uma volta pela casa mudam o clima.",
+   "Já são 5 minutos. Que tal trocar de ambiente um instante?"
+  ],
+  "10": [
+   "10 minutos. Daria para preparar um café e respirar.",
+   "10 minutos. Um jogo rápido pode distrair a vontade. Vamos?",
+   "10 minutos. Uma mensagem para alguém querido leva menos que isso."
+  ],
+  "20": [
+   "Você já está há 20 minutos aqui. Que tal jogar um pouco?",
+   "20 minutos. Daria para desenhar algo só por diversão.",
+   "20 minutos. Um banho agora ajuda a virar a página."
+  ],
+  "30": [
+   "30 minutos. É o tempo de uma boa caminhada.",
+   "Meia hora. Ainda dá para salvar o resto do dia. Feche e saia um pouco.",
+   "30 minutos. Seu objetivo merece a próxima meia hora."
+  ],
+  "45": [
+   "45 minutos. Sem culpa: só levante e faça outra coisa agora.",
+   "45 minutos. Quem você quer ser amanhã começa na próxima escolha."
+  ],
+  "60": [
+   "Já passou de 1 hora. O que você gostaria de fazer com a próxima?",
+   "Mais de 1 hora. Um tropeço não apaga o caminho. Feche e recomece.",
+   "Muito tempo por aqui. Fale com alguém em quem você confia."
+  ]
+ },
+ "en": {
+  "0": [
+   "You don't need this right now. What did you mean to do before getting here?",
+   "Stop for a second and breathe. Your goal is still waiting for you.",
+   "This will pass. Closing this tab is already a win.",
+   "Are you sure this is what you need right now?",
+   "Remember why you started. There is time to go back."
+  ],
+  "5": [
+   "5 minutes. Enough to write down three things you want to do today.",
+   "5 minutes. A glass of water and a short walk change the mood.",
+   "It has been 5 minutes. How about another room for a moment?"
+  ],
+  "10": [
+   "10 minutes. You could make a coffee and breathe.",
+   "10 minutes. A quick game can distract the urge. Shall we?",
+   "10 minutes. Messaging someone you love takes less than that."
+  ],
+  "20": [
+   "You have been here for 20 minutes. How about a little game?",
+   "20 minutes. You could draw something just for fun.",
+   "20 minutes. A shower now helps turn the page."
+  ],
+  "30": [
+   "30 minutes. That is a good walk.",
+   "Half an hour. The rest of the day can still be yours. Close it and step out.",
+   "30 minutes. Your goal deserves the next half hour."
+  ],
+  "45": [
+   "45 minutes. No guilt: just get up and do something else now.",
+   "45 minutes. Who you want to be tomorrow starts with the next choice."
+  ],
+  "60": [
+   "It has been over an hour. What would you like to do with the next one?",
+   "More than an hour. One slip does not erase the path. Close it and start again.",
+   "A long time here. Talk to someone you trust."
+  ]
+ }
+}

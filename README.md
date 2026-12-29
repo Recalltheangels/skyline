@@ -10,8 +10,7 @@
 
 </div>
 
-
-https://github.com/user-attachments/assets/2920edb5-78d0-431d-a4fe-33e28f57a938
+https://github.com/user-attachments/assets/e207380f-f033-409f-b70b-e89f54983438
 
 
 
@@ -23,6 +22,8 @@ https://github.com/user-attachments/assets/2920edb5-78d0-431d-a4fe-33e28f57a938
 |---|---|
 | 🚫 **Bloqueio** | Dezenas de milhares de sites adultos, mais a sua lista pessoal |
 | 🔎 **Buscas limpas** | Busca segura e resultados adultos escondidos no Google, Bing e DuckDuckGo |
+| 🌱 **Modo lite** | Opção sem bloqueio: recados de apoio conforme o tempo, jogos (cobrinha e memória). Pede confirmação, marca o calendário e zera a contagem, que fica parada no lite. As frases ficam em [`docs/mensagens.json`](docs/mensagens.json) |
+| 🔥 **Dias limpos** | Contagem de dias seguidos, com recorde. Só contam no modo bloqueio |
 | ⏳ **Tempo para pensar** | 1 hora de espera para desligar |
 | 🙋 **Bloqueio por engano** | Sites fora da lista adulta saem na hora nos primeiros 10 minutos; os demais esperam 1 hora. Se quiser, um aviso nas Issues do GitHub |
 | 🤝 **Protetor** | Alguém de confiança recebe avisos no celular (tentativas, pedidos para desligar e sumiço da extensão), com senha opcional |
@@ -64,7 +65,7 @@ O aviso de "sem sinal" chega depois de 3 dias, também se o computador ficar des
 
 A Skyline não tem servidores próprios e não coleta dados. Eles ficam no seu navegador, cifrados com AES-256-GCM. A chave fica no próprio computador, então isso dificulta a leitura, mas não impede alguém com conhecimento técnico.
 
-Ela se conecta a apenas dois serviços: o **GitHub**, para ver se há versão nova (dá para desligar), e o **[ntfy](https://ntfy.sh)**, só se você ligar o protetor. Nenhum endereço visitado é enviado.
+Ela se conecta a três serviços: o **GitHub**, para ver se há versão nova (dá para desligar); o **[ntfy](https://ntfy.sh)**, só se você ligar o protetor; e o **site do projeto**, para baixar frases novas quando o modo lite está em uso (no máximo uma vez por dia). Nenhum endereço visitado é enviado.
 
 Em bancos e páginas de login reconhecidas, nenhum código da Skyline é carregado dentro da página. A permissão que o Chrome mostra continua ampla, porque é necessária para bloquear sites.
 

@@ -8,13 +8,13 @@ const idiomaDe = e => e.idioma || (chrome.i18n.getUILanguage().toLowerCase().sta
 const canalValido = c => typeof c === "string" && /^skyline-[a-z0-9]{20}$/.test(c);
 const TEXTOS = {
   pt: { acesso: "Houve uma tentativa de acessar conteúdo adulto. O site foi bloqueado.", pausar: "Pediram para DESLIGAR a proteção. A espera de 1 hora começou.",
-    removerSite: "Pediram para remover um site da lista de bloqueio.", liberar: "Pediram para DESBLOQUEAR um site. A espera de 1 hora começou.", liberou: "Um site bloqueado foi liberado.", removerSenha: "Pediram para REMOVER o protetor. A espera de 1 hora começou.",
+    removerSite: "Pediram para remover um site da lista de bloqueio.", liberar: "Pediram para DESBLOQUEAR um site. A espera de 1 hora começou.", liberou: "Um site bloqueado foi liberado.", ligouLite: "O modo lite foi ligado: os sites não estão mais sendo bloqueados.", acessou: "Houve um acesso a conteúdo adulto. A contagem de dias recomeçou.", removerSenha: "Pediram para REMOVER o protetor. A espera de 1 hora começou.",
     pausou: "A proteção foi desligada por 15 minutos.", removeuSite: "Um site foi removido da lista de bloqueio.", removeu: "O protetor foi removido. Você não vai mais receber avisos.",
     ativado: "Tudo certo: você agora é o protetor. Se a Skyline ficar 3 dias sem dar sinal, você será avisado.",
     silencio: "A Skyline está há 3 dias sem dar sinal. Ela pode ter sido desativada ou removida, ou o computador ficou desligado. Vale conversar.",
     teste: c => "Teste da Skyline. Código para digitar no computador: " + c },
   en: { acesso: "There was an attempt to reach adult content. The site was blocked.", pausar: "Someone asked to TURN OFF protection. The 1-hour wait has started.",
-    removerSite: "Someone asked to remove a site from the block list.", liberar: "Someone asked to UNBLOCK a site. The 1-hour wait has started.", liberou: "A blocked site was allowed.", removerSenha: "Someone asked to REMOVE the guardian. The 1-hour wait has started.",
+    removerSite: "Someone asked to remove a site from the block list.", liberar: "Someone asked to UNBLOCK a site. The 1-hour wait has started.", liberou: "A blocked site was allowed.", ligouLite: "Lite mode is on: sites are no longer being blocked.", acessou: "Adult content was accessed. The day count started over.", removerSenha: "Someone asked to REMOVE the guardian. The 1-hour wait has started.",
     pausou: "Protection was turned off for 15 minutes.", removeuSite: "A site was removed from the block list.", removeu: "The guardian was removed. You will not get more alerts.",
     ativado: "All set: you are now the guardian. If Skyline stays silent for 3 days, you will be told.",
     silencio: "Skyline has been silent for 3 days. It may have been disabled or removed, or the computer was off. Worth a talk.",

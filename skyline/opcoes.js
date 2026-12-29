@@ -15,7 +15,7 @@ function mostrarEngano(e) {
   const resta = !e.senha && idade >= 0 && idade < 600000 ? Math.ceil((600000 - idade) / 1000) : 0;
   const texto = traduzir(resta ? "Desbloquear agora (" + mmss(resta) + ")" : "Desbloquear");
   if ($("desbloquear").textContent !== texto) $("desbloquear").textContent = texto;
-  const recentes = [...new Set(e.diario.filter(d => d.tipo === "site").map(d => d.alvo.replace(/^www\./, "")).reverse())]
+  const recentes = [...new Set(e.diario.filter(d => d.tipo === "site").map(d => d.alvo.replace(/^www\./, "")).filter(s => !s.includes(" ")).reverse())]
     .filter(s => !e.liberados.includes(s)).slice(0, 3);
   const chave = recentes.join() + "|" + e.liberados.join();
   if ($("engano").dataset.chave === chave) return;

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Skyline",
-  "version": "1.9.2",
+  "version": "2.0.0",
   "description": "__MSG_descricao__",
   "permissions": [
     "declarativeNetRequest",
@@ -29,7 +29,8 @@
         "https://*/*"
       ],
       "js": [
-        "detector.js"
+        "detector.js",
+        "lite.js"
       ],
       "run_at": "document_end",
       "exclude_matches": [

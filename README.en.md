@@ -8,8 +8,7 @@ A free, open source Chrome extension that blocks adult websites.
 
 </div> 
 
-
-https://github.com/user-attachments/assets/e635c507-2f01-4a6d-a97c-2e546717df96
+https://github.com/user-attachments/assets/1cc07b55-4471-428b-a04f-7bf6a6011654
 
 
 
@@ -19,6 +18,8 @@ https://github.com/user-attachments/assets/e635c507-2f01-4a6d-a97c-2e546717df96
 |---|---|
 | 🚫 **Blocking** | Tens of thousands of adult sites, plus your own list |
 | 🔎 **Clean searches** | Safe search, with adult results hidden on Google, Bing and DuckDuckGo |
+| 🌱 **Lite mode** | Option without blocking: supportive notes over time and games (snake and memory). It asks for confirmation, marks the calendar and resets the count, which stays paused in lite. Messages live in [`docs/mensagens.json`](docs/mensagens.json) |
+| 🔥 **Clean days** | Days in a row, with your best. They only count in blocking mode |
 | ⏳ **Time to think** | A 1-hour wait to turn it off |
 | 🙋 **Blocked by mistake** | Sites outside the adult list can be allowed right away for 10 minutes; others wait 1 hour. If you like, report it in GitHub Issues |
 | 🤝 **Guardian** | Someone you trust gets phone alerts (attempts, requests to turn it off, the extension going silent), with an optional password |

@@ -36,9 +36,13 @@ async function gravar(mudancas) {
   memoria = null;
 }
 
+const BUSCA_SEGURA = ["bing.com", "duckduckgo.com", "google.ca", "google.co.uk", "google.com", "google.com.br", "google.es", "google.pt"];
+
 // Deixa as regras de bloqueio iguais ao estado salvo
 async function aplicar() {
-  const { sites, liberados, pausaAte, fantasma, pedido, idioma } = await ler();
+  const { sites, liberados, pausaAte, fantasma, pedido, idioma, modo, strikeDesde } = await ler();
+  const lite = modo === "lite";
+  if (!strikeDesde && modo !== "lite") await gravar({ strikeDesde: Date.now() });
   const ingles = (idioma || (chrome.i18n.getUILanguage().toLowerCase().startsWith("pt") ? "pt" : "en")) === "en";
   const pausado = estaPausado(pausaAte);
   await selo();
@@ -48,14 +52,17 @@ async function aplicar() {
   await chrome.declarativeNetRequest.updateEnabledRulesets(
     pausado ? { disableRulesetIds: ["regras"] } : { enableRulesetIds: ["regras"] });
   await chrome.declarativeNetRequest.updateDynamicRules({
-    removeRuleIds: [1, 2],
+    removeRuleIds: [1, 2, 3],
     addRules: [
-      ...(pausado || !sites.length ? [] : [{ id: 1, priority: 3,
+      ...(pausado || lite || !sites.length ? [] : [{ id: 1, priority: 3,
         action: { type: "redirect", redirect: { extensionPath: "/bloqueado.html" } },
         condition: { requestDomains: sites, resourceTypes: ["main_frame", "sub_frame"] } }]),
       // bloqueios que a pessoa desfez por serem engano
       ...(liberados.length ? [{ id: 2, priority: 5, action: { type: "allow" },
-        condition: { requestDomains: liberados, resourceTypes: ["main_frame", "sub_frame"] } }] : [])
+        condition: { requestDomains: liberados, resourceTypes: ["main_frame", "sub_frame"] } }] : []),
+      // modo lite: nada é bloqueado. Os buscadores ficam de fora para a busca segura continuar
+      ...(lite ? [{ id: 3, priority: 4, action: { type: "allow" },
+        condition: { excludedRequestDomains: BUSCA_SEGURA, resourceTypes: ["main_frame", "sub_frame"] } }] : [])
     ]
   });
   if (pausado) chrome.alarms.create("fim", { when: pausaAte });
@@ -134,7 +141,7 @@ async function importar(e, arquivo, codigo) {
   const lista = v => Array.isArray(v) ? v : [];
   const sites = [...new Set([...e.sites, ...lista(d.sites).slice(0, 2000).map(x => typeof x === "string" ? dominio(x) : null).filter(Boolean)])].slice(0, 2000).sort();
   const vistos = new Set(), diario = [...e.diario, ...lista(d.diario).slice(-1000)
-      .filter(x => x && Number.isFinite(x.t) && ["site", "pesquisa", "desligar"].includes(x.tipo) && typeof x.alvo === "string")
+      .filter(x => x && Number.isFinite(x.t) && ["site", "pesquisa", "desligar", "acesso"].includes(x.tipo) && typeof x.alvo === "string")
       .map(x => ({ t: x.t, tipo: x.tipo, alvo: x.alvo.slice(0, 300) }))]
     .filter(x => { const k = x.t + x.tipo + x.alvo; return !vistos.has(k) && vistos.add(k); })
     .sort((a, b) => a.t - b.t).slice(-1000);
@@ -162,6 +169,17 @@ async function tratar(m) {
   } else if (m.tipo === "endereco") {
     const d = dominio(m.site);
     return d ? { dominio: d } : { erro: "Endereço inválido. Exemplo: site.com" };
+  } else if (m.tipo === "modoLite") {
+    // sem espera: a tela avisa antes; marca o calendário, zera o strike e avisa o protetor
+    if (e.modo === "lite") return {};
+    if (e.senha && !iguais(await hash(e.senha.tipo === "convite" ? String(m.senha || "").toUpperCase().replace(/[^A-Z0-9]/g, "") : String(m.senha || ""), e.senha.sal), e.senha.hash))
+      return { erro: "Senha incorreta." };
+    const agora = Date.now();
+    await gravar({ modo: "lite", strikeDesde: 0, recorde: Math.max(e.recorde, diasLimpos(e.strikeDesde)),
+      diario: [...e.diario, { t: agora, tipo: "desligar", alvo: "Ligou o modo lite" }].slice(-1000) });
+    avisar("ligouLite");
+  } else if (m.tipo === "modoBloqueio") {
+    await gravar({ modo: "bloqueio", ...(e.modo === "lite" ? { strikeDesde: Date.now() } : {}) }); // a contagem recomeça aqui
   } else if (m.tipo === "bloquearDeNovo") {
     await gravar({ liberados: e.liberados.filter(s => s !== m.site) });
   } else if (m.tipo === "desfazer") {
@@ -303,30 +321,100 @@ chrome.runtime.onMessage.addListener((m, quem, responder) => {
 let fila = Promise.resolve();
 // bancos e pagamentos ficam fora de tudo
 const SENSIVEL = /(\.b\.br|\.bank|(^|\.)(bb\.com\.br|itau\.com\.br|bradesco\.com\.br|santander\.com\.br|caixa\.gov\.br|nubank\.com\.br|inter\.co|paypal\.com|mercadopago\.com(\.br)?))$/;
-// Diário das tentativas (fica só neste computador)
-function registrar(tipo, alvo) {
+// Diário (fica só neste computador). "acesso" é quando a pessoa realmente entrou: zera o strike.
+// Na guia anônima o endereço nunca é guardado.
+function registrar(tipo, alvo, anonimo) {
   fila = fila.then(async () => {
-    const { diario, rapidos } = await ler();
+    const { diario, rapidos, strikeDesde, recorde, modo } = await ler();
     const agora = Date.now(), d = alvo.replace(/^www\./, "");
+    if (anonimo) alvo = "guia anônima";
     // os 10 minutos contam do PRIMEIRO bloqueio; visitar de novo não recomeça
-    if (tipo === "site" && !Object.hasOwn(rapidos, d) && Object.keys(rapidos).length < 500 && await duvidoso(d))
+    else if (tipo === "site" && !Object.hasOwn(rapidos, d) && Object.keys(rapidos).length < 500 && await duvidoso(d))
       await gravar({ rapidos: { ...rapidos, [d]: agora } });
-    if (diario.some(d => d.tipo === tipo && d.alvo === alvo && agora - d.t < 60000)) return;
-    await gravar({ diario: [...diario, { t: agora, tipo, alvo }].slice(-1000) });
-    avisar("acesso");
+    if (diario.some(x => x.tipo === tipo && x.alvo === alvo && agora - x.t < 60000)) return;
+    await gravar({ diario: [...diario, { t: agora, tipo, alvo }].slice(-1000),
+      ...(tipo === "acesso" && modo !== "lite" ? { strikeDesde: agora, recorde: Math.max(recorde, diasLimpos(strikeDesde)) } : {}) });
+    avisar(tipo === "acesso" ? "acessou" : "acesso");
   }).catch(() => {});
 }
+// entrou de verdade quando o bloqueio não está agindo
+const semBloqueio = e => e.modo === "lite" || estaPausado(e.pausaAte);
 chrome.webNavigation.onBeforeNavigate.addListener(async d => {
   if (d.frameId !== 0 || !/^https?:/.test(d.url)) return;
   const host = new URL(d.url).hostname;
   if (SENSIVEL.test(host)) return;
-  if ((await bloqueados([host]))[0]) registrar("site", host);
+  if (!(await bloqueados([host]))[0]) return;
+  const anonimo = await chrome.tabs.get(d.tabId).then(t => t.incognito, () => false);
+  registrar(semBloqueio(await ler()) ? "acesso" : "site", host, anonimo);
 });
 chrome.runtime.onMessage.addListener((m, quem) => {
   if (quem.id !== chrome.runtime.id || !quem.url?.startsWith("http")) return;
   const host = new URL(quem.url).hostname;
-  if (m.tipo === "detectado") registrar("site", host);
-  if (m.tipo === "pesquisa") registrar("pesquisa", host);
+  if (m.tipo === "detectado") registrar("site", host, quem.tab?.incognito);
+  if (m.tipo === "pesquisa") registrar("pesquisa", host, quem.tab?.incognito);
+});
+
+// ---------- modo lite ----------
+const MARCOS = [0, 5, 10, 20, 30, 45, 60];
+const ARQUIVO = SITE + "mensagens.json";
+// o arquivo da internet só pode trazer textos curtos; qualquer outra coisa é ignorada
+function frasesValidas(d) {
+  const ok = {};
+  for (const l of ["pt", "en"]) for (const m of MARCOS) {
+    const lista = d?.[l]?.[m];
+    const boas = Array.isArray(lista) ? lista.filter(t => typeof t === "string" && t.trim() && t.length <= 160).slice(0, 60) : [];
+    if (!boas.length) return null;
+    (ok[l] ??= {})[m] = boas;
+  }
+  return ok;
+}
+let buscando = false;
+async function frases() {
+  const { frases: guardadas } = await chrome.storage.local.get("frases");
+  // no máximo uma vez por dia, sem enviar nada
+  if (!buscando && Date.now() - (guardadas?.t || 0) > DIAS) {
+    buscando = true;
+    fetch(ARQUIVO, { cache: "no-store", credentials: "omit", signal: AbortSignal.timeout(8000) })
+      .then(r => r.ok ? r.text() : "").then(t => t.length < 100000 ? frasesValidas(JSON.parse(t)) : null)
+      .then(novas => chrome.storage.local.set({ frases: { t: Date.now(), dados: novas || guardadas?.dados || null } }))
+      .catch(() => chrome.storage.local.set({ frases: { t: Date.now(), dados: guardadas?.dados || null } }))
+      .finally(() => buscando = false);
+  }
+  return frasesValidas(guardadas?.dados) || fetch(chrome.runtime.getURL("mensagens_lite.json")).then(r => r.json());
+}
+// tempo de uma "visita": soma enquanto há página adulta à vista; 30 minutos fora recomeça
+let relogio = Promise.resolve();
+async function liteTique(host, marcado, anonimo) {
+  const e = await ler();
+  if (e.modo !== "lite") return { lite: false };
+  const naLista = (await bloqueados([host]))[0];
+  if (!naLista && !(marcado && !dentro(host, e.liberados))) return { lite: true, adulto: false };
+  if (!naLista) registrar("acesso", host, anonimo); // só o próprio site se declarou adulto
+  let { visita: v } = await chrome.storage.session.get("visita");
+  const agora = Date.now();
+  if (!v || agora - v.ultimo > 1800000 || agora < v.ultimo) v = { segundos: 0, ultimo: agora, marco: -1 };
+  v.segundos += Math.min(agora - v.ultimo, 16000) / 1000;
+  v.ultimo = agora;
+  const min = Math.floor(v.segundos / 60);
+  const marco = min >= 90 ? min - min % 30 : MARCOS.filter(m => m <= min).pop();
+  let aviso;
+  if (marco > v.marco) {
+    v.marco = marco;
+    const l = idiomaDe(e), lista = (await frases())[l][Math.min(marco, 60)];
+    aviso = { texto: lista[Math.floor(Math.random() * lista.length)],
+      jogar: l === "en" ? "🎮 Play a game" : "🎮 Jogar um pouco", fechar: l === "en" ? "OK" : "Entendi" };
+  }
+  await chrome.storage.session.set({ visita: v });
+  return { lite: true, adulto: true, aviso };
+}
+chrome.runtime.onMessage.addListener((m, quem, responder) => {
+  if (quem.id !== chrome.runtime.id || !quem.tab || quem.frameId !== 0 || !quem.url?.startsWith("http")) return;
+  if (m.tipo === "liteTique") {
+    relogio = relogio.then(() => liteTique(new URL(quem.url).hostname, m.marcado === true, quem.tab.incognito)).then(responder, () => responder({ lite: false }));
+    return true;
+  }
+  // a página da extensão não abre em guia anônima: lá usamos a cópia do site
+  if (m.tipo === "abrirJogos") chrome.tabs.create({ url: quem.tab.incognito ? SITE + "jogos.html" : chrome.runtime.getURL("jogos.html") });
 });
 
 chrome.runtime.onMessage.addListener((m, quem, responder) => {
@@ -338,7 +426,7 @@ chrome.runtime.onMessage.addListener((m, quem, responder) => {
   if (quem.id !== chrome.runtime.id || m.tipo !== "pausado") return;
   // em site liberado, o detector também fica quieto
   const host = quem.url?.startsWith("http") ? new URL(quem.url).hostname : "";
-  ler().then(e => responder(estaPausado(e.pausaAte) || dentro(host, e.liberados)));
+  ler().then(e => responder(semBloqueio(e) || dentro(host, e.liberados)));
   return true;
 });
 
@@ -351,7 +439,7 @@ chrome.runtime.onMessage.addListener((m, quem) => {
 // Só aceita comandos das telas da própria extensão; um comando por vez
 chrome.runtime.onMessage.addListener((m, quem, responder) => {
   if (quem.id !== chrome.runtime.id || !quem.url?.startsWith(chrome.runtime.getURL(""))) return;
-  if (m.tipo === "abrirEngano" || m.tipo === "tocarSom" || m.tipo === "filtrar" || m.tipo === "pausado" || m.tipo === "fantasmaLigado") return;
+  if (m.tipo === "liteTique" || m.tipo === "abrirJogos" || m.tipo === "abrirEngano" || m.tipo === "tocarSom" || m.tipo === "filtrar" || m.tipo === "pausado" || m.tipo === "fantasmaLigado") return;
   if (m.tipo === "som") { tocar(); return; }
   fila = fila.then(() => tratar(m)).then(responder, () => responder({ erro: "Algo deu errado." }));
   return true;
@@ -381,8 +469,8 @@ chrome.alarms.onAlarm.addListener(a => { if (a.name === "rotina") return rotina(
 function avisar(tipo) {
   fila = fila.then(async () => {
     const e = await ler(), agora = Date.now();
-    if (!e.aviso || (tipo === "acesso" && agora - (e.avisoEm || 0) < 900000)) return;
-    await gravar({ pendentes: [...e.pendentes, { tipo, id: agora + Math.random() }].slice(-20), ...(tipo === "acesso" ? { avisoEm: agora } : {}) });
+    if (!e.aviso || (/^acess/.test(tipo) && agora - (e.avisoEm || 0) < 900000)) return;
+    await gravar({ pendentes: [...e.pendentes, { tipo, id: agora + Math.random() }].slice(-20), ...(/^acess/.test(tipo) ? { avisoEm: agora } : {}) });
     enviarPendentes();
   }).catch(() => {});
 }
