@@ -48,7 +48,7 @@
     });
   }
   let espera;
-  new MutationObserver(() => { clearTimeout(espera); espera = setTimeout(limpar, 150); })
+  new MutationObserver(() => { espera ??= setTimeout(() => { espera = null; limpar(); }, 150); })
     .observe(document.documentElement, { childList: true, subtree: true });
   limpar();
 })();
